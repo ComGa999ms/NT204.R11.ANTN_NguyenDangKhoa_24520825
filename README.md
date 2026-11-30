@@ -5,7 +5,7 @@
 - Họ và tên: Nguyễn Đăng Khoa
 - MSSV: 24520825
 - Lớp: NT204.R11.ANTN
-- Bài tập 1-3: Packet Capture, Parser, Decoder, Preprocessor, Flow Tracker và Core Engine cho hệ thống IDS
+- Bài tập 1-4: Packet Capture, Parser, Decoder, Preprocessor, Flow Tracker, Core Engine và Alert/Report cho hệ thống IDS
 
 ## Giới thiệu
 
@@ -22,6 +22,9 @@ Chức năng hiện tại:
 - Preprocessor kiểm tra field bắt buộc, chuẩn hóa IP/protocol/domain/header/timestamp và đánh dấu event `valid`, `partial` hoặc `invalid`.
 - Flow Tracker gom packet hai chiều vào cùng `flow_id`, theo dõi TCP state, thống kê packet/byte và timeout flow.
 - Core Engine đọc Snort `.rules`, lọc rule theo header, so khớp packet/flow/content và sinh Detection Event.
+- Alert Manager kiểm tra Detection Event, chuẩn hóa Alert Object, ánh xạ priority sang severity, lọc theo cấu hình và gom alert theo cửa sổ thời gian.
+- Alert Repository lưu bền vững bằng JSON Lines hoặc SQLite và hỗ trợ truy vấn theo thời gian, severity, SID, IP, protocol.
+- Report Generator tổng hợp thống kê và xuất báo cáo text + JSON cho khoảng thời gian chọn trước.
 - Chuẩn hóa TCP flags, header và payload.
 - Lưu payload dạng UTF-8 hoặc hex nếu không decode được.
 - Không để các module phía sau phụ thuộc trực tiếp vào Scapy packet.
@@ -31,7 +34,10 @@ Live/PCAP -> Parse IPv4/TCP/UDP -> Reassembly (TCP) -> Application Parser
           -> Decoder -> Preprocessor -> Flow Tracker -> Packet JSONL
                                             |
                                             +-- khi có --rules: Rule Engine
-                                                -> Detection JSONL nếu rule match
+                                                -> Detection Event JSONL
+                                                -> Alert Manager
+                                                   -> Alert Repository (JSONL/SQLite)
+                                                   -> Report Generator (text + JSON)
 ```
 
 ## Sơ đồ tổng thể
@@ -65,7 +71,10 @@ flowchart TD
     T --> W
     W --> X["RuleMatchingEngine"]
     X --> Y{"Rule match?"}
-    Y -->|Có| Z["Detection Event -> alerts JSONL"]
+    Y -->|Có| Z["Detection Event"]
+    Z --> ZA["Alert Manager: validate / severity / filter / aggregate"]
+    ZA --> ZB["Alert Repository: JSONL hoặc SQLite"]
+    ZB --> ZC["Report Generator: text + JSON"]
     Y -->|Có hoặc không| S
 ```
 
@@ -123,7 +132,21 @@ Demo Core Engine với hai rule khớp cùng một HTTP packet:
 python main.py --pcap TEST/BT3/demo.pcap --rules TEST/BT3/demo.rules --output TEST/BT3/packets.jsonl --alerts-output TEST/BT3/detections.jsonl
 ```
 
-`--rules` có thể lặp lại để nạp nhiều file. `--disable-sid 300001` tắt một rule theo SID. Khi không có `--rules`, pipeline cũ chỉ ghi packet event. Khi có rule, packet event thêm `detections` và file cảnh báo chứa một Detection Event trên mỗi dòng. Rule lỗi hoặc keyword ngoài phạm vi được báo trên stderr; các rule hợp lệ còn lại vẫn chạy.
+Demo Alert & Report: lưu alert vào JSON Lines rồi sinh báo cáo text + JSON:
+
+```powershell
+python main.py --pcap TEST/BT4/demo.pcap --rules TEST/BT4/demo.rules --alert-config TEST/BT4/alert-config.json --reset-alert-store --output TEST/BT4/packets.jsonl --alerts-output TEST/BT4/detections.jsonl --report-json TEST/BT4/report.json --report-text TEST/BT4/report.txt --report-from 2026-11-15T00:00:00Z --report-to 2026-11-16T00:00:00Z
+```
+
+Sinh lại báo cáo từ Alert Repository mà không capture lại:
+
+```powershell
+python main.py --report-only --alert-config TEST/BT4/alert-config.json --report-json TEST/BT4/report.json --report-text TEST/BT4/report.txt
+```
+
+`--alert-store` ghi đè storage path; đuôi `.jsonl` chọn JSON Lines, các đuôi khác dùng SQLite. `--print-alerts` in từng alert ngắn gọn ra console. `--reset-alert-store` xóa alert cũ trước khi capture để chạy lại demo từ đầu. File `--alert-config` cấu hình tập trung `severity_mapping`, `default_severity`, `min_severity`, `suppressed_sids`, bộ lọc IP/protocol, `aggregation.enabled`, `aggregation.window_seconds`, `storage.type`, `storage.path`, `report.top_n` và `report.timeline_unit`.
+
+`--rules` có thể lặp lại để nạp nhiều file. `--disable-sid 300001` tắt một rule theo SID. Khi không có `--rules`, pipeline cũ chỉ ghi packet event. Khi có rule, packet event thêm `detections` và file `--alerts-output` chứa một Detection Event trên mỗi dòng. Rule lỗi hoặc keyword ngoài phạm vi được báo trên stderr; các rule hợp lệ còn lại vẫn chạy.
 
 Core Engine hiện hỗ trợ `alert` với TCP/UDP, IPv4/CIDR, port đơn/range/`any`, `->`/`<>`, `msg`, `sid`, `rev`, `content`, `nocase`, `offset`, `depth`, `distance`, `within`, `flags`, `dsize`, `flow`, `classtype`, `priority`. `content` dùng bytes TCP đã ghép hoặc UDP payload; chỉ dùng field ứng dụng đã parse khi payload không có. TLS decryption, `pcre` và các keyword ngoài phạm vi bài không được hỗ trợ.
 
@@ -177,6 +200,35 @@ Mỗi dòng trong file output là một JSON object độc lập:
 
 Object thực tế chứa thêm các trường chi tiết của IPv4, TCP hoặc UDP. `application.protocol` có thể là `HTTP`, `DNS`, `SMTP` hoặc `UNKNOWN`. Message chưa đủ dữ liệu được giữ trong TCP reassembly buffer và đánh dấu `partial`. Preprocessor có thể giữ event lỗi để xem lý do hoặc bỏ qua khi chọn policy `skip`. Flow timeout được xuất trong `expired_flows`. Khi chạy với `--rules`, packet event có thêm `detections`; mỗi rule match cũng được ghi thành một dòng riêng trong file `--alerts-output`.
 
+Khi bật `--alert-config` hoặc `--alert-store`, Detection Event được đưa qua Alert Manager. Mỗi dòng trong Alert Repository là một Alert Object đã chuẩn hóa và gom nhóm:
+
+```json
+{
+  "alert_id": "A000000000001",
+  "timestamp": "2026-11-15T10:00:00.000000Z",
+  "first_seen": "2026-11-15T10:00:00.000000Z",
+  "last_seen": "2026-11-15T10:00:15.000000Z",
+  "count": 2,
+  "sid": 400001,
+  "msg": "HTTP GET request",
+  "priority": 2,
+  "severity": "HIGH",
+  "classtype": "web-activity",
+  "src_ip": "10.0.0.5",
+  "src_port": 40001,
+  "dst_ip": "192.0.2.20",
+  "dst_port": 80,
+  "protocol": "TCP",
+  "application_protocol": "HTTP",
+  "flow_id": "42c6c0cd31517ffa",
+  "packet_ids": [1, 2],
+  "status": "valid",
+  "reasons": []
+}
+```
+
+Report JSON chứa `period`, `total_alerts`, `total_detections`, phân bố severity, thống kê SID/classtype, Top-N source/destination, protocol và timeline. Report text có cùng số liệu ở dạng đọc trực tiếp.
+
 ## Kiểm thử
 
 ```powershell
@@ -189,7 +241,7 @@ Chạy chi tiết:
 python -m pytest -v
 ```
 
-Các test hiện bao phủ capture, IPv4, TCP/UDP, stream reassembly, HTTP, DNS, SMTP, decoder, preprocessor, flow tracker, rule parser/loader, matching và pipeline integration.
+Các test hiện bao phủ capture, IPv4, TCP/UDP, stream reassembly, HTTP, DNS, SMTP, decoder, preprocessor, flow tracker, rule parser/loader, matching, Alert Manager, Alert Repository, Report Generator và pipeline integration.
 
 ## Cấu trúc chính
 
@@ -205,12 +257,15 @@ src/ids_parser/preprocessor.py   Validate và chuẩn hóa event
 src/ids_parser/flow.py           Theo dõi flow/connection
 src/ids_parser/rules.py          Đọc, parse và validate Snort rule
 src/ids_parser/core_engine.py    Index, match, evaluate rule và tạo Detection Event
+src/ids_parser/alerts.py         Alert Manager, severity, filter, aggregation và repository
+src/ids_parser/reports.py        Truy vấn repository, thống kê và xuất báo cáo
 src/ids_parser/parsers/         IPv4, TCP, UDP, HTTP, DNS và SMTP parsers
 src/ids_parser/writer.py        JSON Lines writer
 tests/                          Automated tests
 TEST/BT1/                       PCAP và output Packet Capture/Parser
 TEST/BT2/                       Test Decoder/Preprocessor/Flow Tracker
 TEST/BT3/                       PCAP demo, báo cáo kết quả, rule và Detection Event
+TEST/BT4/                       PCAP demo, Alert Repository, report text/JSON và kết quả test
 ```
 
 ## Khai báo sử dụng AI
