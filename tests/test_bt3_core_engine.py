@@ -182,3 +182,30 @@ def test_cli_can_disable_one_sid(tmp_path: Path):
     assert cli.main(["--pcap", str(pcap), "--rules", str(rules), "--disable-sid", "1",
                      "--output", str(output), "--alerts-output", str(alerts)]) == 0
     assert [json.loads(line)["sid"] for line in alerts.read_text(encoding="utf-8").splitlines()] == [2]
+
+
+def test_cli_can_disable_one_rule_file(tmp_path: Path):
+    pcap = tmp_path / "request.pcap"
+    first_rules = tmp_path / "first.rules"
+    second_rules = tmp_path / "second.rules"
+    output = tmp_path / "events.jsonl"
+    alerts = tmp_path / "alerts.jsonl"
+    wrpcap(str(pcap), [IP(src="10.0.0.5", dst="192.0.2.20") /
+                      TCP(sport=50000, dport=80, flags="PA") / Raw(b"GET / HTTP/1.1\r\n\r\n")])
+    first_rules.write_text(
+        'alert tcp any any -> any 80 (msg:"First file"; sid:1; rev:1; content:"GET";)\n',
+        encoding="utf-8",
+    )
+    second_rules.write_text(
+        'alert tcp any any -> any 80 (msg:"Second file"; sid:2; rev:1; content:"GET";)\n',
+        encoding="utf-8",
+    )
+    assert cli.main([
+        "--pcap", str(pcap),
+        "--rules", str(first_rules),
+        "--rules", str(second_rules),
+        "--disable-rule-file", str(second_rules),
+        "--output", str(output),
+        "--alerts-output", str(alerts),
+    ]) == 0
+    assert [json.loads(line)["sid"] for line in alerts.read_text(encoding="utf-8").splitlines()] == [1]

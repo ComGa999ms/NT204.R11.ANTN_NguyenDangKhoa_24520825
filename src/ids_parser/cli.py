@@ -113,6 +113,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="idle seconds before a flow is exported and removed (default: 60)",
     )
     parser.add_argument("--rules", type=Path, action="append", help="Snort .rules file; may be repeated")
+    parser.add_argument(
+        "--disable-rule-file",
+        type=Path,
+        action="append",
+        default=[],
+        help="disable a .rules file while keeping other files loaded",
+    )
     parser.add_argument("--alerts-output", type=Path, help="Detection JSONL path (default: alerts.jsonl)")
     parser.add_argument("--disable-sid", type=positive_integer, action="append", default=[], help="Disable a rule SID")
     parser.add_argument(
@@ -208,6 +215,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--filter is only supported with --interface")
     if args.alerts_output is not None and not args.rules:
         parser.error("--alerts-output requires --rules")
+    if args.disable_rule_file and not args.rules:
+        parser.error("--disable-rule-file requires --rules")
     if alert_features_enabled and not args.rules and not args.report_only:
         parser.error("--alert-config/--alert-store requires --rules")
     if args.print_alerts and not alert_features_enabled:
@@ -307,7 +316,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             max_packet_length=args.max_packet_length,
         )
         flow_config = FlowTrackerConfig(idle_timeout_seconds=args.flow_timeout)
-        loaded = RuleLoader().load(args.rules or [], disabled_sids=args.disable_sid)
+        disabled_rule_files: dict[str, bool] = {}
+        for path in args.disable_rule_file:
+            disabled_rule_files[str(path)] = False
+            disabled_rule_files[str(path.resolve())] = False
+        loaded = RuleLoader().load(
+            args.rules or [],
+            enabled_files=disabled_rule_files,
+            disabled_sids=args.disable_sid,
+        )
         for warning in loaded.warnings:
             print(f"rule {warning.status}: {warning.source}:{warning.line_number}: {warning.message}", file=sys.stderr)
         if args.rules and not loaded.rules:

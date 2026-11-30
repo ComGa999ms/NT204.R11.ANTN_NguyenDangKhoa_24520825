@@ -42,7 +42,7 @@ Host: example.com
 
 Đối chiếu các dòng JSONL với gói tin trong Wireshark: địa chỉ IP, port đích, phương thức GET và đường dẫn `/index` trùng nhau. Đây là kết quả demo của đường chạy PCAP -> Core Engine -> Detection Event.
 
-`--rules` có thể lặp lại để nạp nhiều file rule; `--disable-sid 300001` loại rule này khỏi lần chạy. Rule sai cú pháp hoặc keyword chưa hỗ trợ được báo trên stderr, còn các rule hợp lệ vẫn chạy. Với `flow:to_server`/`to_client`, chương trình dùng gói SYN đầu tiên để xác định client khi có; nếu không có SYN thì suy ra từ port cao hơn.
+`--rules` có thể lặp lại để nạp nhiều file rule; `--disable-sid 300001` loại rule này khỏi lần chạy; `--disable-rule-file path.rules` loại toàn bộ một file rule. Rule sai cú pháp hoặc keyword chưa hỗ trợ được báo trên stderr, còn các rule hợp lệ vẫn chạy. Với `flow:to_server`/`to_client`, chương trình dùng gói SYN đầu tiên để xác định client khi có; nếu không có SYN thì suy ra từ port cao hơn.
 
 ## Các ca kiểm thử BT3
 
