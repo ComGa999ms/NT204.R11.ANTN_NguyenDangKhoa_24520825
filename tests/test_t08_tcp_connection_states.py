@@ -29,6 +29,9 @@ def test_t08_tcp_handshake_reaches_established_state() -> None:
     ]
     assert events[-1]["flow"]["tcp_flags_seen"]["syn"] is True
     assert events[-1]["flow"]["tcp_flags_seen"]["ack"] is True
+    assert events[-1]["flow"]["tcp_flag_counts"]["syn"] == 2
+    assert events[-1]["flow"]["tcp_flag_counts"]["ack"] == 2
+    assert events[-1]["flow"]["state"] == "ESTABLISHED"
 
 
 def test_t08_tcp_fin_and_rst_are_tracked() -> None:
@@ -53,6 +56,7 @@ def test_t08_tcp_fin_and_rst_are_tracked() -> None:
 
     assert events[3]["flow"]["tcp_state"] == "FIN_WAIT"
     assert events[4]["flow"]["tcp_state"] == "CLOSED"
+    assert events[4]["flow"]["tcp_flag_counts"]["fin"] == 2
 
     reset_packet = IP(src="10.0.0.3", dst="10.0.0.4") / TCP(
         sport=50001,
@@ -66,3 +70,4 @@ def test_t08_tcp_fin_and_rst_are_tracked() -> None:
 
     assert reset_event["flow"]["tcp_state"] == "RESET"
     assert reset_event["flow"]["tcp_flags_seen"]["rst"] is True
+    assert reset_event["flow"]["tcp_flag_counts"]["rst"] == 1

@@ -47,6 +47,16 @@ class _TCPProgress:
             "urg": False,
         }
     )
+    flag_counts: dict[str, int] = field(
+        default_factory=lambda: {
+            "syn": 0,
+            "ack": 0,
+            "fin": 0,
+            "rst": 0,
+            "psh": 0,
+            "urg": 0,
+        }
+    )
 
 
 @dataclass(slots=True)
@@ -60,6 +70,7 @@ class _FlowState:
     started_epoch: float
     last_seen_at: str
     last_seen_epoch: float
+    application_protocol: str | None = None
     packets: int = 0
     bytes: int = 0
     a_to_b: _DirectionalStats = field(default_factory=_DirectionalStats)
@@ -96,6 +107,7 @@ class FlowTracker:
         endpoint_a, endpoint_b = _canonical_endpoints(source, destination)
         flow_id = _flow_id(protocol, endpoint_a, endpoint_b)
         now_text = _format_timestamp(timestamp)
+        application_protocol = _event_application_protocol(event)
         flow = self._flows.get(flow_id)
         is_new = flow is None
         if flow is None:
@@ -116,9 +128,12 @@ class FlowTracker:
                 started_epoch=timestamp,
                 last_seen_at=now_text,
                 last_seen_epoch=timestamp,
+                application_protocol=application_protocol,
                 tcp=_TCPProgress() if protocol == "TCP" else None,
             )
             self._flows[flow_id] = flow
+        elif flow.application_protocol is None and application_protocol is not None:
+            flow.application_protocol = application_protocol
 
         direction = "a_to_b" if source == flow.endpoint_a else "b_to_a"
         packet_bytes = _packet_bytes(event)
@@ -200,6 +215,19 @@ def _event_endpoints(event: Mapping[str, Any]) -> tuple[str, Endpoint, Endpoint]
     return protocol, (source_ip, source_port), (destination_ip, destination_port)
 
 
+def _event_application_protocol(event: Mapping[str, Any]) -> str | None:
+    application = event.get("application")
+    if not isinstance(application, Mapping):
+        return None
+    value = application.get("protocol")
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip().upper()
+    if not normalized or normalized == "UNKNOWN":
+        return None
+    return normalized
+
+
 def _endpoint_sort_key(endpoint: Endpoint) -> tuple[int, int, int]:
     address, port = endpoint
     try:
@@ -248,6 +276,9 @@ def _update_tcp_state(tcp: _TCPProgress, direction: str, event: Mapping[str, Any
     rst = bool(flags.get("rst"))
     for name in tcp.flags_seen:
         tcp.flags_seen[name] = tcp.flags_seen[name] or bool(flags.get(name))
+    for name in tcp.flag_counts:
+        if flags.get(name):
+            tcp.flag_counts[name] += 1
 
     if rst:
         tcp.reset = True
@@ -298,15 +329,23 @@ def _endpoint_dict(endpoint: Endpoint) -> dict[str, Any]:
 
 
 def _stats_dict(stats: _DirectionalStats) -> dict[str, int]:
-    return {"packets": stats.packets, "bytes": stats.bytes}
+    return {
+        "packets": stats.packets,
+        "bytes": stats.bytes,
+        "packet_count": stats.packets,
+        "byte_count": stats.bytes,
+    }
 
 
 def _snapshot(
     flow: _FlowState, *, direction: str | None, is_new: bool
 ) -> dict[str, Any]:
+    duration = round(max(0.0, flow.last_seen_epoch - flow.started_epoch), 6)
+    tcp_state = _tcp_state(flow.tcp)
     return {
         "flow_id": flow.flow_id,
         "protocol": flow.protocol,
+        "application_protocol": flow.application_protocol,
         "endpoint_a": _endpoint_dict(flow.endpoint_a),
         "endpoint_b": _endpoint_dict(flow.endpoint_b),
         "client_endpoint": _endpoint_dict(flow.client_endpoint),
@@ -317,14 +356,25 @@ def _snapshot(
         "is_new": is_new,
         "expired": flow.expired,
         "started_at": flow.started_at,
+        "start_time": flow.started_at,
         "last_seen_at": flow.last_seen_at,
-        "duration_seconds": round(
-            max(0.0, flow.last_seen_epoch - flow.started_epoch), 6
-        ),
+        "last_seen": flow.last_seen_at,
+        "duration_seconds": duration,
+        "duration": duration,
         "packet_count": flow.packets,
         "byte_count": flow.bytes,
         "a_to_b": _stats_dict(flow.a_to_b),
         "b_to_a": _stats_dict(flow.b_to_a),
-        "tcp_state": _tcp_state(flow.tcp),
+        "forward": _stats_dict(flow.a_to_b),
+        "backward": _stats_dict(flow.b_to_a),
+        "tcp_state": tcp_state,
+        "state": tcp_state,
         "tcp_flags_seen": None if flow.tcp is None else dict(flow.tcp.flags_seen),
+        "tcp_flag_counts": None if flow.tcp is None else dict(flow.tcp.flag_counts),
+        "tcp_counts": None if flow.tcp is None else {
+            "syn": flow.tcp.flag_counts["syn"],
+            "ack": flow.tcp.flag_counts["ack"],
+            "fin": flow.tcp.flag_counts["fin"],
+            "rst": flow.tcp.flag_counts["rst"],
+        },
     }
