@@ -29,53 +29,20 @@ Chức năng hiện tại:
 - Lưu payload dạng UTF-8 hoặc hex nếu không decode được.
 - Không để các module phía sau phụ thuộc trực tiếp vào Scapy packet.
 
-```text
-Live/PCAP -> Parse IPv4/TCP/UDP -> Reassembly (TCP) -> Application Parser
-          -> Decoder -> Preprocessor -> Flow Tracker -> Packet JSONL
-                                            |
-                                            +-- khi có --rules: Rule Engine
-                                                -> Detection Event JSONL
-                                                -> Alert Manager
-                                                   -> Alert Repository (JSONL/SQLite)
-                                                   -> Report Generator (text + JSON)
-```
-
 ## Sơ đồ tổng thể
 
 ```mermaid
-flowchart TD
-    A["main.py -> cli.py"] --> B{"Nguồn packet"}
-    B -->|Live| C["capture_live(): Scapy sniff"]
-    B -->|PCAP| D["read_pcap(): Scapy PcapReader"]
-    C --> E["pipeline.process_packet()"]
-    D --> E
-    E --> F["parse_ipv4()"]
-    F --> G{"TCP hay UDP?"}
-    G -->|TCP| H["parse_tcp() -> TCP reassembly"]
-    G -->|UDP| I["parse_udp()"]
-    H --> J["detect_application()"]
-    I --> J
-    J --> K["HTTP / DNS / SMTP parser hoặc UNKNOWN"]
-    K --> L["decode_application()"]
-    L --> M["NormalizedIDSEvent"]
-    M --> N["EventPreprocessor.process()"]
-    N --> Q["FlowTracker.process()"]
-    Q --> O{"processing_action"}
-    O -->|skip| P["Không ghi packet hoặc cảnh báo"]
-    O -->|process / mark| R{"Có --rules?"}
-    R -->|Không| S["Packet JSONL"]
-    R -->|Có| T["RuleEvaluationEngine"]
-    A -->|--rules| U["File .rules"]
-    U --> V["RuleLoader / RuleParser"]
-    V --> W["RuleRepository / Indexer"]
-    T --> W
-    W --> X["RuleMatchingEngine"]
-    X --> Y{"Rule match?"}
-    Y -->|Có| Z["Detection Event"]
-    Z --> ZA["Alert Manager: validate / severity / filter / aggregate"]
-    ZA --> ZB["Alert Repository: JSONL hoặc SQLite"]
-    ZB --> ZC["Report Generator: text + JSON"]
-    Y -->|Có hoặc không| S
+flowchart LR
+    A[Live/PCAP] --> B[Capture & Parser]
+    B --> C[Decoder]
+    C --> D[Preprocessor]
+    D --> E[Flow Tracker]
+    E --> F[Packet JSONL]
+    E -->|--rules| G[Rule Engine]
+    G --> H[Detection Event]
+    H --> I[Alert Manager]
+    I --> J[Alert Repository]
+    J --> K[Report text/JSON]
 ```
 
 ## Cài đặt
@@ -146,7 +113,7 @@ python main.py --report-only --alert-config TEST/BT4/alert-config.json --report-
 
 `--alert-store` ghi đè storage path; đuôi `.jsonl` chọn JSON Lines, các đuôi khác dùng SQLite. `--print-alerts` in từng alert ngắn gọn ra console. `--reset-alert-store` xóa alert cũ trước khi capture để chạy lại demo từ đầu. File `--alert-config` cấu hình tập trung `severity_mapping`, `default_severity`, `min_severity`, `suppressed_sids`, bộ lọc IP/protocol, `aggregation.enabled`, `aggregation.window_seconds`, `storage.type`, `storage.path`, `report.top_n` và `report.timeline_unit`.
 
-`--rules` có thể lặp lại để nạp nhiều file. `--disable-sid 300001` tắt một rule theo SID. Khi không có `--rules`, pipeline cũ chỉ ghi packet event. Khi có rule, packet event thêm `detections` và file `--alerts-output` chứa một Detection Event trên mỗi dòng. Rule lỗi hoặc keyword ngoài phạm vi được báo trên stderr; các rule hợp lệ còn lại vẫn chạy.
+`--rules` có thể lặp lại để nạp nhiều file. `--disable-sid 300001` tắt một rule theo SID; `--disable-rule-file path.rules` tắt toàn bộ một file rule. Khi không có `--rules`, pipeline cũ chỉ ghi packet event. Khi có rule, packet event thêm `detections` và file `--alerts-output` chứa một Detection Event trên mỗi dòng. Rule lỗi hoặc keyword ngoài phạm vi được báo trên stderr; các rule hợp lệ còn lại vẫn chạy.
 
 Core Engine hiện hỗ trợ `alert` với TCP/UDP, IPv4/CIDR, port đơn/range/`any`, `->`/`<>`, `msg`, `sid`, `rev`, `content`, `nocase`, `offset`, `depth`, `distance`, `within`, `flags`, `dsize`, `flow`, `classtype`, `priority`. `content` dùng bytes TCP đã ghép hoặc UDP payload; chỉ dùng field ứng dụng đã parse khi payload không có. TLS decryption, `pcre` và các keyword ngoài phạm vi bài không được hỗ trợ.
 
@@ -232,16 +199,10 @@ Report JSON chứa `period`, `total_alerts`, `total_detections`, phân bố seve
 ## Kiểm thử
 
 ```powershell
-python -m pytest
+python -m pytest -q
 ```
 
-Chạy chi tiết:
-
-```powershell
-python -m pytest -v
-```
-
-Các test hiện bao phủ capture, IPv4, TCP/UDP, stream reassembly, HTTP, DNS, SMTP, decoder, preprocessor, flow tracker, rule parser/loader, matching, Alert Manager, Alert Repository, Report Generator và pipeline integration.
+Test bao phủ BT1-BT4: parser, decoder, preprocessor, flow tracker, rule engine, alert và report.
 
 ## Cấu trúc chính
 
