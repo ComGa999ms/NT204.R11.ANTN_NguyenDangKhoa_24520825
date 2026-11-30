@@ -3,27 +3,24 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Mapping
 
 from .parsers.payload import payload_to_bytes
+from .rule_index import RuleIndexTree
 from .rules import ContentSpec, InternalRule
 
 
 class RuleRepository:
-    """Index rules by transport protocol and destination port."""
+    """Lọc rule theo cây protocol -> port -> IP trước khi matching.
+
+    Cây chỉ trả candidate superset. ``RuleMatchingEngine`` vẫn kiểm tra đầy
+    đủ header, hướng, flow, flags, dsize và content để đảm bảo kết quả đúng.
+    """
 
     def __init__(self, rules: list[InternalRule]) -> None:
-        self._exact: dict[tuple[str, int], list[InternalRule]] = defaultdict(list)
-        self._other: dict[str, list[InternalRule]] = defaultdict(list)
-        for rule in rules:
-            if rule.dst_port.start is not None and rule.dst_port.start == rule.dst_port.end:
-                self._exact[rule.protocol, rule.dst_port.start].append(rule)
-                if rule.direction == "<>":
-                    self._other[rule.protocol].append(rule)
-            else:
-                self._other[rule.protocol].append(rule)
+        self._rules = list(rules)
+        self._index = RuleIndexTree(self._rules)
 
     def candidates(self, event: Mapping[str, Any]) -> list[InternalRule]:
         network, transport = event.get("network"), event.get("transport")
@@ -35,13 +32,19 @@ class RuleRepository:
         destination_port = transport.get("destination_port")
         if not isinstance(destination_port, int):
             return []
-        pool = self._exact.get((protocol, destination_port), []) + self._other.get(protocol, [])
+        source_ip = network.get("source_ip")
+        destination_ip = network.get("destination_ip")
+        rule_indices = self._index.candidates(
+            protocol=protocol,
+            source_ip=source_ip if isinstance(source_ip, str) else None,
+            destination_ip=destination_ip if isinstance(destination_ip, str) else None,
+            destination_port=destination_port,
+        )
         result: list[InternalRule] = []
-        seen: set[int] = set()
-        for rule in pool:
-            if id(rule) not in seen and _header_matches(rule, network, transport) is not None:
+        for rule_index in sorted(set(rule_indices)):
+            rule = self._rules[rule_index]
+            if _header_matches(rule, network, transport) is not None:
                 result.append(rule)
-                seen.add(id(rule))
         return result
 
 
