@@ -1,0 +1,25 @@
+IDS SECURITY REPORT
+Period: 2026-11-15T00:00:00.000000Z -> 2026-11-16T00:00:00.000000Z
+Total alerts: 6 | Total detections: 9
+Severity: CRITICAL: 2 | HIGH: 3 | MEDIUM: 1 | LOW: 0
+Top SIDs:
+  400001: 4 detections / 3 alerts - HTTP GET request
+  400002: 3 detections / 2 alerts - Admin path access
+  400003: 2 detections / 1 alerts - DNS query for example.com
+Top classtypes:
+  web-activity: 4 detections / 3 alerts
+  web-attack: 3 detections / 2 alerts
+  network-activity: 2 detections / 1 alerts
+Top source IPs:
+  10.0.0.5: 6 detections / 4 alerts
+  10.0.0.7: 2 detections / 1 alerts
+  10.0.0.6: 1 detections / 1 alerts
+Top destination IPs:
+  192.0.2.20: 7 detections / 5 alerts
+  8.8.8.8: 2 detections / 1 alerts
+Transport protocols: TCP: 7 detections / 5 alerts | UDP: 2 detections / 1 alerts
+Application protocols: HTTP: 7 detections / 5 alerts | DNS: 2 detections / 1 alerts
+Timeline (per minute):
+  2026-11-15T10:00:00Z: 4 alerts / 7 detections
+  2026-11-15T10:01:00Z: 2 alerts / 2 detections
+(Top-N = 5)

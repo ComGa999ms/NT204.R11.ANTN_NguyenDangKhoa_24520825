@@ -1,0 +1,182 @@
+{
+  "period": {
+    "from": "2026-11-15T00:00:00.000000Z",
+    "to": "2026-11-16T00:00:00.000000Z"
+  },
+  "total_alerts": 6,
+  "total_detections": 9,
+  "total_count": 9,
+  "severity_distribution": {
+    "CRITICAL": 2,
+    "HIGH": 3,
+    "MEDIUM": 1,
+    "LOW": 0
+  },
+  "severity_detections": {
+    "CRITICAL": 3,
+    "HIGH": 4,
+    "MEDIUM": 2,
+    "LOW": 0
+  },
+  "sid_statistics": [
+    {
+      "sid": 400001,
+      "msg": "HTTP GET request",
+      "alerts": 3,
+      "count": 4
+    },
+    {
+      "sid": 400002,
+      "msg": "Admin path access",
+      "alerts": 2,
+      "count": 3
+    },
+    {
+      "sid": 400003,
+      "msg": "DNS query for example.com",
+      "alerts": 1,
+      "count": 2
+    }
+  ],
+  "top_sids": [
+    {
+      "sid": 400001,
+      "msg": "HTTP GET request",
+      "alerts": 3,
+      "count": 4
+    },
+    {
+      "sid": 400002,
+      "msg": "Admin path access",
+      "alerts": 2,
+      "count": 3
+    },
+    {
+      "sid": 400003,
+      "msg": "DNS query for example.com",
+      "alerts": 1,
+      "count": 2
+    }
+  ],
+  "classtype_statistics": [
+    {
+      "classtype": "web-activity",
+      "alerts": 3,
+      "count": 4
+    },
+    {
+      "classtype": "web-attack",
+      "alerts": 2,
+      "count": 3
+    },
+    {
+      "classtype": "network-activity",
+      "alerts": 1,
+      "count": 2
+    }
+  ],
+  "top_classtypes": [
+    {
+      "classtype": "web-activity",
+      "alerts": 3,
+      "count": 4
+    },
+    {
+      "classtype": "web-attack",
+      "alerts": 2,
+      "count": 3
+    },
+    {
+      "classtype": "network-activity",
+      "alerts": 1,
+      "count": 2
+    }
+  ],
+  "top_sources": [
+    {
+      "ip": "10.0.0.5",
+      "alerts": 4,
+      "count": 6
+    },
+    {
+      "ip": "10.0.0.7",
+      "alerts": 1,
+      "count": 2
+    },
+    {
+      "ip": "10.0.0.6",
+      "alerts": 1,
+      "count": 1
+    }
+  ],
+  "top_destinations": [
+    {
+      "ip": "192.0.2.20",
+      "alerts": 5,
+      "count": 7
+    },
+    {
+      "ip": "8.8.8.8",
+      "alerts": 1,
+      "count": 2
+    }
+  ],
+  "protocols": {
+    "transport": {
+      "TCP": {
+        "alerts": 5,
+        "count": 7
+      },
+      "UDP": {
+        "alerts": 1,
+        "count": 2
+      }
+    },
+    "application": {
+      "HTTP": {
+        "alerts": 5,
+        "count": 7
+      },
+      "DNS": {
+        "alerts": 1,
+        "count": 2
+      }
+    }
+  },
+  "transport_protocols": {
+    "TCP": {
+      "alerts": 5,
+      "count": 7
+    },
+    "UDP": {
+      "alerts": 1,
+      "count": 2
+    }
+  },
+  "application_protocols": {
+    "HTTP": {
+      "alerts": 5,
+      "count": 7
+    },
+    "DNS": {
+      "alerts": 1,
+      "count": 2
+    }
+  },
+  "timeline": [
+    {
+      "time": "2026-11-15T10:00:00Z",
+      "alerts": 4,
+      "count": 7
+    },
+    {
+      "time": "2026-11-15T10:01:00Z",
+      "alerts": 2,
+      "count": 2
+    }
+  ],
+  "options": {
+    "top_n": 5,
+    "timeline_unit": "minute"
+  }
+}
